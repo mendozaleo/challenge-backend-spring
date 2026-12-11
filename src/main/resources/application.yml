@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: challenge-backend-spring
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/challenge}
+    username: ${DB_USERNAME:challenge}
+    password: ${DB_PASSWORD:challenge}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+percentage:
+  cache-ttl: ${PERCENTAGE_CACHE_TTL:30m}
+  mock:
+    value: ${PERCENTAGE_MOCK_VALUE:10}
+    available: ${PERCENTAGE_MOCK_AVAILABLE:true}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
