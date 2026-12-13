@@ -18,6 +18,9 @@ percentage:
     value: ${PERCENTAGE_MOCK_VALUE:10}
     available: ${PERCENTAGE_MOCK_AVAILABLE:true}
 
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

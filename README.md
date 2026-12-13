@@ -6,6 +6,8 @@ API REST en **Spring Boot 4.2 y Java 21** que:
 2. Guarda ese porcentaje en memoria durante **30 minutos**. Si el servicio externo falla, usa el último valor guardado; si nunca hubo uno, responde **503**.
 3. Registra cada llamada (fecha, endpoint, parámetros, respuesta o error) en **PostgreSQL** de forma **asíncrona**, y la expone en un endpoint **paginado**.
 
+Incluye un frontend en [`frontend/`](frontend/README.md) hecho con **Next.js 16, React 19, TypeScript y Tailwind CSS 4** para hacer cálculos, ver el historial y controlar el servicio externo simulado.
+
 ## Cómo ejecutarlo
 
 ### Con Docker Compose (recomendado)
@@ -16,8 +18,9 @@ Requisitos: Docker y Docker Compose.
 docker compose up --build
 ```
 
-Esto levanta PostgreSQL 16 y la API. Cuando la API arranca:
+Esto levanta PostgreSQL 16, la API y el frontend. Cuando arrancan:
 
+- Frontend: http://localhost:3000
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - OpenAPI (JSON): http://localhost:8080/v3/api-docs
@@ -32,6 +35,14 @@ Requisitos: Java 21 y una base PostgreSQL. Puedes levantar solo la base con Comp
 ```bash
 docker compose up -d postgres
 ./mvnw spring-boot:run
+```
+
+Y en otra terminal, el frontend (necesita Node.js 20.9 o superior):
+
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
 ### Tests
@@ -131,6 +142,7 @@ Todos los errores salen de un `@RestControllerAdvice` con el mismo formato:
 | `PERCENTAGE_CACHE_TTL` | `30m` | Vigencia del porcentaje en caché |
 | `PERCENTAGE_MOCK_VALUE` | `10` | Porcentaje inicial del mock |
 | `PERCENTAGE_MOCK_AVAILABLE` | `true` | Si el mock arranca disponible |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Orígenes que pueden llamar a la API desde el navegador, separados por comas |
 
 Para ver el respaldo de la caché en segundos en vez de 30 minutos, arranca con `PERCENTAGE_CACHE_TTL=10s`, haz un cálculo, apaga el mock con el `PUT` de arriba y vuelve a calcular pasados 10 segundos: la respuesta sigue usando el último porcentaje.
 
@@ -142,12 +154,13 @@ com.challenge.backend
 ├── percentage    Cliente del servicio externo (interfaz + mock) y PercentageService con la caché
 ├── history       Entidad, Repository, Service, Controller y el filtro que captura cada llamada
 ├── common        Manejo global de errores y DTOs compartidos
-└── config        Executor asíncrono, Clock y OpenAPI
+└── config        Executor asíncrono, Clock, OpenAPI y CORS
 ```
 
 - **Caché del porcentaje.** `PercentageService` guarda el último valor y la hora en que se obtuvo. Mientras tenga menos de 30 minutos lo devuelve sin llamar al servicio. Al expirar intenta refrescarlo; si el servicio falla devuelve el último valor conocido, y si no hay ninguno lanza `PercentageUnavailableException` (503). El refresco está sincronizado para que muchas peticiones simultáneas no llamen todas al servicio externo. La hora viene de un `Clock` inyectado, lo que permite probar la expiración sin esperar.
 - **Historial asíncrono.** `CallHistoryFilter` captura método, ruta, parámetros (cuerpo y query string), código de estado y cuerpo de la respuesta de cada llamada bajo `/api/`, incluidas las que terminan en error. Después entrega el registro a `CallHistoryService.recordAsync`, que corre en un pool propio (`historyExecutor`) con `@Async`. Si la base falla o el pool se satura, el error se registra en el log y la respuesta al cliente no se ve afectada.
 - **Base de datos.** PostgreSQL solo guarda el historial. El esquema lo crea Flyway (`src/main/resources/db/migration`) y Hibernate solo lo valida.
+- **CORS.** `CorsConfig` permite que el frontend llame a `/api/**` y `/mock/**` desde otro origen. Las peticiones preflight (`OPTIONS`) no se guardan en el historial.
 - **Servicio externo.** `PercentageClient` es una interfaz; `MockPercentageClient` es la implementación actual. Conectar un servicio real consiste en agregar otra implementación.
 
 ## Tests
@@ -157,4 +170,5 @@ Hay tests unitarios con JUnit 5 y Mockito, y tests de la capa web con `@WebMvcTe
 - `PercentageServiceTest`: primer valor, uso de la caché dentro de los 30 minutos, refresco al expirar, respaldo al último valor cuando el servicio falla, error cuando falla sin valor guardado y respuesta vacía del servicio.
 - `CalculationServiceTest`: el cálculo con enteros, decimales, negativos y porcentaje cero, y la propagación del error.
 - `CalculationControllerTest` y `CallHistoryControllerTest`: códigos HTTP (200, 400, 405, 503), formato de errores, paginación y que cada llamada, exitosa o fallida, se envía al historial.
+- `CorsConfigTest`: el origen del frontend pasa el preflight, otro origen recibe 403 y el preflight no se registra en el historial.
 - `CallHistoryServiceTest`: qué se guarda en `response` y en `error`, orden del historial y que un fallo de la base no se propaga.
