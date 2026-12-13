@@ -10,6 +10,7 @@ import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 import org.springframework.web.util.ContentCachingResponseWrapper;
@@ -17,7 +18,7 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 /**
  * Captura cada llamada a la API (método, endpoint, parámetros y respuesta o error) y la
  * entrega a {@link CallHistoryService} para que la guarde de forma asíncrona.
- * Las consultas al propio historial no se registran.
+ * Las consultas al propio historial y las peticiones preflight de CORS no se registran.
  */
 @Component
 public class CallHistoryFilter extends OncePerRequestFilter {
@@ -39,6 +40,9 @@ public class CallHistoryFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        if (CorsUtils.isPreFlightRequest(request)) {
+            return true;
+        }
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return !path.startsWith(API_PREFIX) || path.startsWith(HISTORY_PATH);
     }
